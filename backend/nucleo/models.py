@@ -156,6 +156,18 @@ class Pessoa(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(CADENCIA_MAX)],
         help_text="De quantos em quantos dias cobrar o que se espera desta pessoa.",
     )
+    influencia = models.CharField(
+        max_length=5,
+        choices=[("alta", "Alta"), ("baixa", "Baixa")],
+        blank=True,
+        help_text="Quanto a pessoa pode mudar o que você faz. Vazio: sem classificação.",
+    )
+    interesse = models.CharField(
+        max_length=5,
+        choices=[("alta", "Alta"), ("baixa", "Baixa")],
+        blank=True,
+        help_text="Quanto a pessoa se importa com o que você entrega. Vazio: sem classificação.",
+    )
 
     class Meta:
         ordering = ["nome"]
@@ -631,3 +643,17 @@ class Lancamento(models.Model):
 
     def __str__(self):
         return f"{self.descricao} ({self.parcela_numero}/{self.total_parcelas})"
+
+
+class Categoria(models.Model):
+    """Categoria de gasto do household. Subcategoria aponta para a pai, que precisa ser do mesmo household."""
+
+    household = models.ForeignKey(Household, on_delete=models.CASCADE, related_name="categorias")
+    nome = models.CharField(max_length=60)
+    pai = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="subcategorias")
+
+    class Meta:
+        verbose_name_plural = "categorias"
+
+    def __str__(self):
+        return self.nome
