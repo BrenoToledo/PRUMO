@@ -3,7 +3,10 @@
 from datetime import date, datetime
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from freezegun import freeze_time
 
@@ -156,6 +159,44 @@ def test_projetos_de_poe_ativos_primeiro_e_prazo_mais_proximo(usuario, outra):
     novo_projeto(outra, "Da outra")
 
     assert [p["projeto"] for p in services.projetos_de(usuario)] == [outubro, dezembro, sem_prazo, pausado]
+
+
+def _consultas_de_projetos(usuario) -> int:
+    """Consultas de `projetos_de` com uma instância nova do usuário, sem perfil já carregado."""
+    fresco = get_user_model().objects.get(pk=usuario.pk)
+    with CaptureQueriesContext(connection) as contexto:
+        services.projetos_de(fresco)
+    return len(contexto.captured_queries)
+
+
+@freeze_time(SEG_10H)
+def test_lista_de_projetos_faz_o_mesmo_numero_de_consultas_qualquer_que_seja_a_quantidade(usuario):
+    primeiro = novo_projeto(usuario, "Primeiro", fim=date(2026, 10, 30))
+    nova_tarefa(usuario, "Tarefa do primeiro", projeto=primeiro)
+    com_um = _consultas_de_projetos(usuario)
+    for i in range(5):
+        projeto = novo_projeto(usuario, f"Extra {i}", fim=date(2026, 11, 10 + i))
+        nova_tarefa(usuario, f"Tarefa {i}", projeto=projeto)
+    com_seis = _consultas_de_projetos(usuario)
+    assert com_seis == com_um
+
+
+@freeze_time(SEG_10H)
+def test_folga_da_lista_bate_com_o_progresso_de_cada_projeto(usuario):
+    tcc = novo_projeto(usuario, "TCC", fim=date(2026, 10, 30))
+    nova_tarefa(usuario, "Capítulo 3", projeto=tcc, blocos_estimados=4)
+    Bloco.objects.create(
+        usuario=usuario,
+        tarefa=Tarefa.objects.get(usuario=usuario, titulo="Capítulo 3"),
+        inicio_planejado=_local(10),
+        fim_planejado=_local(11),
+    )
+    novo_projeto(usuario, "Vencido", fim=date(2026, 10, 10))
+    novo_projeto(usuario, "Sem prazo")
+
+    for progresso in services.projetos_de(usuario):
+        esperado = services.progresso_do_projeto(progresso["projeto"])
+        assert (progresso["folga"], progresso["progresso"]) == (esperado["folga"], esperado["progresso"])
 
 
 # ---------------------------------------------------------------- áreas da vida (#21)
