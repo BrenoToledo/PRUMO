@@ -178,11 +178,13 @@ def _compromissos(usuario, desde: date, ate: date) -> dict[date, list[plan.Inter
     return por_dia
 
 
-def blocos_livres_ate(usuario, ate: date, *, excluir_tarefa: Tarefa | None = None, desde: date | None = None) -> int:
-    """Blocos ainda livres de `desde` (hoje) até `ate`, descontando os já planejados de outras tarefas."""
-    desde = desde or hoje()
+def _livres_por_dia(usuario, desde: date, ate: date, *, excluir_tarefa: Tarefa | None = None) -> dict[date, int]:
+    """Blocos livres de cada dia de `desde` a `ate`, descontando os já planejados de outras tarefas.
+
+    Consultas fixas, qualquer que seja o número de dias: é o que deixa a lista de projetos barata (#141).
+    """
     if ate < desde:
-        return 0
+        return {}
     ini, _ = _limites_do_dia(desde)
     _, fim = _limites_do_dia(ate)
     ocupados = Bloco.objects.filter(
@@ -194,11 +196,18 @@ def blocos_livres_ate(usuario, ate: date, *, excluir_tarefa: Tarefa | None = Non
     for b in ocupados.only("inicio_planejado"):
         por_dia[timezone.localtime(b.inicio_planejado).date()] += 1
     compromissos = _compromissos(usuario, desde, ate)
-    total, dia = 0, desde
+    livres: dict[date, int] = {}
+    dia = desde
     while dia <= ate:
-        total += max(0, _capacidade(usuario, dia, compromissos.get(dia, [])) - por_dia[dia])
+        livres[dia] = max(0, _capacidade(usuario, dia, compromissos.get(dia, [])) - por_dia[dia])
         dia += timedelta(days=1)
-    return total
+    return livres
+
+
+def blocos_livres_ate(usuario, ate: date, *, excluir_tarefa: Tarefa | None = None, desde: date | None = None) -> int:
+    """Blocos ainda livres de `desde` (hoje) até `ate`, descontando os já planejados de outras tarefas."""
+    desde = desde or hoje()
+    return sum(_livres_por_dia(usuario, desde, ate, excluir_tarefa=excluir_tarefa).values())
 
 
 def avaliar_tarefa(tarefa: Tarefa, *, referencia: date | None = None) -> motor.Avaliacao:
@@ -762,8 +771,8 @@ def atualizar_projeto(projeto: Projeto, dados: dict) -> Projeto:
     return _gravar_projeto(projeto, dados)
 
 
-def progresso_do_projeto(projeto: Projeto) -> ProgressoProjeto:
-    """Progresso em blocos das tarefas não canceladas (M18, M19); a tarefa concluída conta todos os estimados."""
+def _progresso(projeto: Projeto, livres: dict[date, int]) -> ProgressoProjeto:
+    """`livres` cobre de hoje até o prazo do projeto (ver `_livres_por_dia`); sem prazo, não é usado."""
     tarefas = [t for t in projeto.tarefas.all() if t.status != Tarefa.Status.CANCELADA]
     estimados = sum(t.blocos_estimados for t in tarefas)
     feitos = sum(
@@ -773,7 +782,7 @@ def progresso_do_projeto(projeto: Projeto) -> ProgressoProjeto:
     restantes = estimados - feitos
     folga = None
     if projeto.fim and restantes:
-        folga = round(blocos_livres_ate(projeto.usuario, projeto.fim) / restantes, 1)
+        folga = round(sum(b for dia, b in livres.items() if dia <= projeto.fim) / restantes, 1)
     return {
         "projeto": projeto,
         "blocos_estimados": estimados,
@@ -784,13 +793,22 @@ def progresso_do_projeto(projeto: Projeto) -> ProgressoProjeto:
     }
 
 
+def progresso_do_projeto(projeto: Projeto) -> ProgressoProjeto:
+    """Progresso em blocos das tarefas não canceladas (M18, M19); a tarefa concluída conta todos os estimados."""
+    livres = _livres_por_dia(projeto.usuario, hoje(), projeto.fim) if projeto.fim else {}
+    return _progresso(projeto, livres)
+
+
 def projetos_de(usuario) -> list[ProgressoProjeto]:
     """Os projetos do usuário: ativos primeiro, depois pausados e concluídos; em cada grupo, o prazo mais próximo."""
     projetos = Projeto.objects.filter(usuario=usuario).select_related("area").prefetch_related("tarefas")
     ordenados = sorted(
         projetos, key=lambda p: (ORDEM_STATUS_PROJETO.get(p.status, 3), p.fim is None, p.fim or date.max, p.nome)
     )
-    return [progresso_do_projeto(p) for p in ordenados]
+    prazos = [p.fim for p in ordenados if p.fim]
+    # Decisão (#141): um só mapa de dias livres até o prazo mais distante, reaproveitado por todos os projetos
+    livres = _livres_por_dia(usuario, hoje(), max(prazos)) if prazos else {}
+    return [_progresso(p, livres) for p in ordenados]
 
 
 # --------------------------------------------------------------------------- áreas da vida
