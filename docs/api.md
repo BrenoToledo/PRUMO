@@ -50,7 +50,7 @@ Base: `/api/`. Autenticação por sessão ou token. Para ferramentas (MCP, scrip
 
 ## Cadastros
 
-`/areas/`, `/projetos/`, `/rotinas/`, `/pessoas/` (CRUD, ver acima; em `/rotinas/` a `recorrencia` é uma RRULE validada, com `400` se não servir, `inicio` é só leitura e `DELETE` cancela a ocorrência aberta) e `GET/PATCH /perfil/` (jornada, pico de energia, folga diária, duração do bloco, pesos e provedor de IA). `DELETE /areas/{id}/` devolve `409` se a área tiver tarefas, projetos ou rotinas, e `POST /areas/` põe a área nova no fim da ordem (M30).
+`/areas/`, `/projetos/`, `/rotinas/`, `/pessoas/` (CRUD, ver acima; em `/projetos/` criar e editar passam pelos serviços `criar_projeto` e `atualizar_projeto`, e `inicio` é gravável, sem campo na tela (decisão #142); em `/rotinas/` a `recorrencia` é uma RRULE validada, com `400` se não servir, `inicio` é só leitura e `DELETE` cancela a ocorrência aberta) e `GET/PATCH /perfil/` (jornada, pico de energia, folga diária, duração do bloco, pesos e provedor de IA). `DELETE /areas/{id}/` devolve `409` se a área tiver tarefas, projetos ou rotinas, e `POST /areas/` põe a área nova no fim da ordem (M30).
 
 ## Pessoas e aguardando
 
