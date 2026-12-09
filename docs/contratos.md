@@ -205,7 +205,7 @@ A pausa (M10) é só interface: o timer roda no navegador e não grava nada.
 | Serviço | Devolve | Regras |
 | --- | --- | --- |
 | `lista_rapida(usuario)` | `ListaRapida` | Tarefas abertas de esforço baixo com `minutos_estimados` até 10 (sem as adiadas), mais antigas primeiro; `total_minutos`; `minutos_livres` do fim do último bloco de hoje (ou de agora) até o fim da jornada; `cabe_hoje` |
-| `criar_projeto(usuario, dados)` | `Projeto` | `dados`: `area`, `nome` (obrigatórios), `porque`, `fim` (prazo), `prazo_rigido`. `ValidationError` se inválido |
+| `criar_projeto(usuario, dados)` | `Projeto` | `dados`: `area`, `nome` (obrigatórios), `porque`, `inicio`, `fim` (prazo), `prazo_rigido`. `ValidationError` se inválido |
 | `atualizar_projeto(projeto, dados)` | `Projeto` | Os mesmos campos e `status`; `ValidationError` se inválido |
 | `progresso_do_projeto(projeto)` | `ProgressoProjeto` | Blocos feitos ÷ estimados das tarefas não canceladas (concluída conta tudo), tarefas abertas e a folga até o prazo |
 | `projetos_de(usuario)` | `list[ProgressoProjeto]` | Ativos primeiro, depois pausados e concluídos; dentro de cada grupo, prazo mais próximo primeiro |
