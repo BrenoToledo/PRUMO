@@ -87,8 +87,16 @@ class AreaViewSet(DoUsuarioViewSet):
 
 
 class ProjetoViewSet(DoUsuarioViewSet):
+    """Projetos pelos serviços (#142): as mesmas regras de área e campos que a tela usa."""
+
     queryset = Projeto.objects.select_related("area")
     serializer_class = ProjetoSerializer
+
+    def perform_create(self, serializer):
+        serializer.instance = services.criar_projeto(self.request.user, serializer.validated_data)
+
+    def perform_update(self, serializer):
+        serializer.instance = services.atualizar_projeto(serializer.instance, serializer.validated_data)
 
 
 class RotinaViewSet(DoUsuarioViewSet):

@@ -746,7 +746,8 @@ def lista_rapida(usuario) -> ListaRapida:
 
 
 # --------------------------------------------------------------------------- projetos
-CAMPOS_PROJETO = ("area", "nome", "porque", "fim", "prazo_rigido", "status")
+# Decisão (#142): `inicio` segue gravável pela API (a tela não tem o campo); a API e a tela passam por aqui.
+CAMPOS_PROJETO = ("area", "nome", "porque", "inicio", "fim", "prazo_rigido", "status")
 ORDEM_STATUS_PROJETO = {Projeto.Status.ATIVO: 0, Projeto.Status.PAUSADO: 1, Projeto.Status.CONCLUIDO: 2}
 
 
