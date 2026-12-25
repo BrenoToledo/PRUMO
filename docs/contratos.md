@@ -590,3 +590,36 @@ API REST: sem mudança. `PessoaSerializer` não expõe os campos novos; `docs/ap
 ## Mudar um contrato
 
 Um contrato só muda num commit próprio na branch `contratos-api` (ou numa nova a partir do main) que altera, juntos, `nucleo/contratos.py`, este arquivo e, se for REST, `docs/api.md`. As branches que dependem dele fazem merge desse commit. Nunca mude uma assinatura ou um campo dentro de uma branch de etapa.
+
+## Blocos de gasto e painel por bloco (finanças, FinControl, fase 1)
+
+Traz o bloco essencial ou não essencial do FinControl para Finanças. Aditivo: sem mudança de rota existente quebrando cliente. Segue o padrão já mesclado da API de finanças (ids inteiros, envelope `results`, erros em `application/problem+json`). A divergência com `financas/openapi.yaml` (UUID e envelope `data`) segue para decisão separada, como em #176.
+
+Modelo (migração `nucleo.0018_bloco_e_categoria_lancamento`, só acréscimo):
+
+- `Categoria.bloco`: texto de 14, com escolhas `essencial` e `nao_essencial`, `blank=True` (vazio = sem bloco).
+- `Lancamento.categoria`: FK para `Categoria`, `null=True`, `on_delete=SET_NULL`, `related_name="lancamentos"`. Um lançamento de compra parcelada leva a mesma categoria em todas as parcelas.
+
+Serviços (`nucleo/services.py`):
+
+| Serviço | Regra |
+| --- | --- |
+| `criar_categoria(household, nome, pai=None, bloco="")` | Aceita `bloco` vazio ou `essencial`/`nao_essencial`; outro valor: `ErroDeNegocio` |
+| `definir_bloco(categoria, bloco)` | Troca o bloco; mesmo critério de validação |
+| `criar_lancamento(..., categoria=None)` | `categoria` precisa ser do mesmo household da conta; senão `ErroDeNegocio`. Grava em todas as parcelas |
+| `resumo_financas(...)` ganha `por_bloco` e `top_categorias` | Só lançamentos visíveis (`lancamentos_visiveis`) do mês |
+
+`por_bloco` é um dict `{"essencial": int, "nao_essencial": int, "sem_bloco": int}` em centavos, com as três chaves sempre presentes (0 quando vazio). Um lançamento sem categoria, ou cuja categoria não tem bloco, cai em `sem_bloco`.
+
+`top_categorias` é uma lista de até 5 itens `{"categoria_id", "nome", "bloco", "total"}`, ordenada por `total` decrescente e depois por `nome`. Só categorias com lançamentos no mês.
+
+API REST (`nucleo/views_financas.py`):
+
+| Método e rota | Entrada | Saída | Erros |
+| --- | --- | --- | --- |
+| `POST /api/financas/households/{id}/categorias/` | aceita `bloco?` | `201` com `{id, nome, pai_id, bloco}` | `422` bloco fora das escolhas |
+| `PATCH /api/financas/households/{id}/categorias/{categoria_id}/` | `{bloco}` | `200` com `{id, nome, pai_id, bloco}` | `404` não membro ou categoria de outro household; `422` bloco inválido |
+| `POST /api/financas/households/{id}/lancamentos/` | aceita `categoria_id?` | `201` como antes; `Lancamento` ganha `categoria_id` (`null` quando vazio) | `422` `Lançamento inválido` se `categoria_id` não for do household |
+| `GET /api/financas/households/{id}/dashboard/?mes=AAAA-MM` | — | Resposta de `resumo_financas`, agora com `por_bloco` e `top_categorias` | como antes |
+
+Padrões: `bloco` ausente no POST de categoria vale `""`. `categoria_id` ausente no lançamento vale `null`. Fora desta fase: receita, meta de investimento, farol, gastos fixos, tela de categorias e gráficos (fases 2 e 3).
