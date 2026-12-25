@@ -29,6 +29,29 @@
   </section>
 
   <section class="financas__secao">
+    <h2>Por bloco</h2>
+    <ul class="financas__lista">
+      {% for b in painel.blocos %}
+        <li class="financas__registro">
+          <span>{{ b.rotulo }}</span>
+          <span class="financas__valor">{{ b.total }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if painel.top_categorias %}
+      <h3>Maiores categorias</h3>
+      <ul class="financas__lista">
+        {% for c in painel.top_categorias %}
+          <li class="financas__registro">
+            <span>{{ c.nome }}</span>
+            <span class="financas__valor">{{ c.total }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+  <section class="financas__secao">
     <h2>Cartões no mês</h2>
     <ul class="financas__lista">
       {% for c in painel.cartoes %}
