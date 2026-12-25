@@ -2961,7 +2961,18 @@ def households_do_usuario(usuario):
     return list(Household.objects.filter(membros__usuario=usuario).distinct())
 
 
-def criar_categoria(household, nome, pai=None):
+def _validar_bloco(bloco):
+    """Bloco vazio ou um dos blocos de `Categoria.Bloco`; qualquer outro valor é erro."""
+    from .models import Categoria
+
+    if bloco in ("", None):
+        return ""
+    if bloco not in Categoria.Bloco.values:
+        raise ErroDeNegocio("O bloco precisa ser essencial ou não essencial.")
+    return bloco
+
+
+def criar_categoria(household, nome, pai=None, bloco=""):
     """Cria categoria do household. Uma `pai` precisa ser do mesmo household."""
     from .models import Categoria
 
@@ -2970,7 +2981,15 @@ def criar_categoria(household, nome, pai=None):
         raise ErroDeNegocio("Informe um nome de até 60 caracteres.")
     if pai is not None and pai.household_id != household.pk:
         raise ErroDeNegocio("A categoria pai precisa ser deste household.")
-    return Categoria.objects.create(household=household, nome=nome, pai=pai)
+    bloco = _validar_bloco(bloco)
+    return Categoria.objects.create(household=household, nome=nome, pai=pai, bloco=bloco)
+
+
+def definir_bloco(categoria, bloco):
+    """Troca o bloco da categoria (vazio tira o bloco)."""
+    categoria.bloco = _validar_bloco(bloco)
+    categoria.save(update_fields=["bloco"])
+    return categoria
 
 
 def listar_categorias(household):
@@ -3083,11 +3102,13 @@ def criar_lancamento(
     por,
     divisao=None,
     visibilidade=None,
+    categoria=None,
 ):
     """Lança uma compra (à vista ou parcelada). Só o titular da conta lança.
 
     Cada parcela vai para a fatura do mês correspondente. A divisão, se houver, é gravada
-    no lançamento (`divisao_aplicada`) e não muda depois.
+    no lançamento (`divisao_aplicada`) e não muda depois. A categoria, se houver, precisa
+    ser do mesmo household da conta e vai em todas as parcelas.
     """
     from .cartoes import dividir_em_partes, mes_da_fatura, somar_meses
     from .models import AcessoConta, Fatura, Lancamento
@@ -3098,6 +3119,8 @@ def criar_lancamento(
         raise ErroDeNegocio("O valor precisa ser positivo.")
     if n_parcelas < 1:
         raise ErroDeNegocio("Número de parcelas inválido.")
+    if categoria is not None and categoria.household_id != cartao.conta.household_id:
+        raise ErroDeNegocio("A categoria precisa ser deste household.")
 
     partes = dividir_em_partes(valor_centavos, n_parcelas)
     mes_primeira = mes_da_fatura(data_compra, dia_fechamento=cartao.dia_fechamento)
@@ -3120,6 +3143,7 @@ def criar_lancamento(
                 total_parcelas=n_parcelas,
                 visibilidade=visibilidade or Lancamento.Visibilidade.COMPARTILHADO,
                 divisao_aplicada=divisao_gravada,
+                categoria=categoria,
             )
         )
     return criados
@@ -3170,6 +3194,7 @@ def resumo_financas(usuario, household, mes, meses_previsao=3, meses_antes=3, me
         {"mes": somar_meses(mes, i), "total": total(fatura__mes_referencia=somar_meses(mes, i))}
         for i in range(1, meses_previsao + 1)
     ]
+    por_bloco, top_categorias = _gastos_por_categoria(visiveis.filter(fatura__mes_referencia=mes))
     serie = [
         {"mes": somar_meses(mes, i), "total_centavos": total(fatura__mes_referencia=somar_meses(mes, i))}
         for i in range(-meses_antes, meses_depois + 1)
@@ -3180,4 +3205,33 @@ def resumo_financas(usuario, household, mes, meses_previsao=3, meses_antes=3, me
         "cartoes": cartoes,
         "previsao": previsao,
         "serie": serie,
+        "por_bloco": por_bloco,
+        "top_categorias": top_categorias,
     }
+
+
+TOP_CATEGORIAS = 5
+
+
+def _gastos_por_categoria(lancamentos):
+    """Soma por bloco (essencial, não essencial, sem bloco) e as categorias que mais pesam no mês.
+
+    Feito em Python sobre a lista já filtrada por visibilidade: agrupar no banco com o
+    `distinct` do filtro pode contar a mesma linha duas vezes.
+    """
+    por_bloco = {"essencial": 0, "nao_essencial": 0, "sem_bloco": 0}
+    por_categoria = {}
+    for lancamento in lancamentos.select_related("categoria"):
+        categoria = lancamento.categoria
+        if categoria is None or not categoria.bloco:
+            por_bloco["sem_bloco"] += lancamento.valor_centavos
+        else:
+            por_bloco[categoria.bloco] += lancamento.valor_centavos
+        if categoria is not None:
+            item = por_categoria.setdefault(
+                categoria.pk,
+                {"categoria_id": categoria.pk, "nome": categoria.nome, "bloco": categoria.bloco, "total": 0},
+            )
+            item["total"] += lancamento.valor_centavos
+    ordenadas = sorted(por_categoria.values(), key=lambda c: (-c["total"], c["nome"]))
+    return por_bloco, ordenadas[:TOP_CATEGORIAS]

@@ -649,6 +649,11 @@ class Lancamento(models.Model):
     total_parcelas = models.PositiveSmallIntegerField(default=1)
     visibilidade = models.CharField(max_length=14, choices=Visibilidade.choices, default=Visibilidade.COMPARTILHADO)
     divisao_aplicada = models.JSONField(default=dict, blank=True)
+    # Decisão (DP-FIN1): categoria no lançamento (não na fatura) para somar por bloco no painel.
+    # SET_NULL: apagar a categoria não apaga o gasto.
+    categoria = models.ForeignKey(
+        "Categoria", on_delete=models.SET_NULL, null=True, blank=True, related_name="lancamentos"
+    )
 
     def __str__(self):
         return f"{self.descricao} ({self.parcela_numero}/{self.total_parcelas})"
@@ -657,9 +662,15 @@ class Lancamento(models.Model):
 class Categoria(models.Model):
     """Categoria de gasto do household. Subcategoria aponta para a pai, que precisa ser do mesmo household."""
 
+    class Bloco(models.TextChoices):
+        ESSENCIAL = "essencial", "Essencial"
+        NAO_ESSENCIAL = "nao_essencial", "Não essencial"
+
     household = models.ForeignKey(Household, on_delete=models.CASCADE, related_name="categorias")
     nome = models.CharField(max_length=60)
     pai = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="subcategorias")
+    # Decisão (DP-FIN2): bloco vazio = sem bloco; o painel conta esses gastos à parte, sem chutar.
+    bloco = models.CharField(max_length=14, choices=Bloco.choices, blank=True, default="")
 
     class Meta:
         verbose_name_plural = "categorias"

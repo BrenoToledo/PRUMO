@@ -5,6 +5,7 @@ from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.http import Http404
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -55,7 +56,7 @@ def _json_conta(conta, usuario):
 
 
 def _json_categoria(categoria):
-    return {"id": categoria.pk, "nome": categoria.nome, "pai_id": categoria.pai_id}
+    return {"id": categoria.pk, "nome": categoria.nome, "pai_id": categoria.pai_id, "bloco": categoria.bloco}
 
 
 def _json_cartao(cartao):
@@ -180,6 +181,7 @@ def _json_lancamento(lancamento):
         "mes_fatura": lancamento.fatura.mes_referencia,
         "visibilidade": lancamento.visibilidade,
         "criado_por_id": lancamento.criado_por_id,
+        "categoria_id": lancamento.categoria_id,
     }
 
 
@@ -220,6 +222,11 @@ class LancamentosView(APIView):
         visibilidade = dados.get("visibilidade", Lancamento.Visibilidade.COMPARTILHADO)
         if visibilidade not in Lancamento.Visibilidade.values:
             return _erro_lancamento("A visibilidade deve ser compartilhado ou privado.")
+        categoria = None
+        if dados.get("categoria_id") is not None:
+            categoria = Categoria.objects.filter(pk=dados["categoria_id"], household=household).first()
+            if categoria is None:
+                return _erro_lancamento("Escolha uma categoria desta casa.")
         try:
             criados = services.criar_lancamento(
                 cartao,
@@ -229,6 +236,7 @@ class LancamentosView(APIView):
                 n_parcelas,
                 por=request.user,
                 visibilidade=visibilidade,
+                categoria=categoria,
             )
         except services.PermissaoNegada as erro:
             return _problema(403, "Sem permissão", str(erro))
@@ -251,10 +259,25 @@ class CategoriasView(APIView):
             if pai is None:
                 return _problema(422, "Categoria inválida", "A categoria pai precisa ser deste household.")
         try:
-            categoria = services.criar_categoria(household, nome=dados.get("nome", ""), pai=pai)
+            categoria = services.criar_categoria(
+                household, nome=dados.get("nome", ""), pai=pai, bloco=dados.get("bloco", "")
+            )
         except services.ErroDeNegocio as erro:
             return _problema(422, "Categoria inválida", str(erro))
         return Response(_json_categoria(categoria), status=status.HTTP_201_CREATED)
+
+
+class CategoriaDetalheView(APIView):
+    """Troca o bloco de uma categoria do household (docs/contratos.md, blocos de gasto)."""
+
+    def patch(self, request, household_id, categoria_id):
+        household = _household_do_usuario(request, household_id)
+        categoria = get_object_or_404(Categoria, pk=categoria_id, household=household)
+        try:
+            services.definir_bloco(categoria, request.data.get("bloco", ""))
+        except services.ErroDeNegocio as erro:
+            return _problema(422, "Categoria inválida", str(erro))
+        return Response(_json_categoria(categoria))
 
 
 MES_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")

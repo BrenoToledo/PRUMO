@@ -1,5 +1,7 @@
 """Tela das finanças da casa: contas e cartões visíveis ao usuário."""
 
+from datetime import date
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
@@ -151,3 +153,20 @@ def test_caminho_suave_passa_pelos_pontos():
 
     assert caminho.startswith("M48.0,80.0 C")
     assert caminho.endswith("152.0,24.0")
+
+
+@pytest.mark.django_db
+def test_inicio_mostra_gasto_por_bloco_e_maiores_categorias(logado, breno):
+    casa = services.criar_household(breno, nome="Casa Toledo")
+    conta = services.criar_conta(casa, nome="Conta do Breno", propriedade=Conta.Propriedade.INDIVIDUAL, titular=breno)
+    cartao = services.criar_cartao(
+        conta, nome="Itaú Black", ultimos_digitos="1234", dia_fechamento=20, dia_vencimento=6
+    )
+    mercado = services.criar_categoria(casa, nome="Supermercado", bloco="essencial")
+    services.criar_lancamento(cartao, "Compra do mês", 25140, date(2026, 9, 15), 1, por=breno, categoria=mercado)
+
+    corpo = logado.get("/financas/?mes=2026-09").content.decode()
+
+    assert "Por bloco" in corpo
+    assert "Essencial" in corpo and "R$ 251,40" in corpo
+    assert "Maiores categorias" in corpo and "Supermercado" in corpo

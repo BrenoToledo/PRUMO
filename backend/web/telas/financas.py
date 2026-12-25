@@ -110,6 +110,7 @@ def _mes_escolhido(request):
 
 def _painel(usuario, household, mes):
     resumo = services.resumo_financas(usuario, household, mes=mes, meses_antes=3, meses_depois=6)
+    por_bloco = resumo["por_bloco"]
     lancamentos = (
         services.lancamentos_visiveis(usuario, household)
         .filter(fatura__mes_referencia=mes)
@@ -135,6 +136,15 @@ def _painel(usuario, household, mes):
             for c in resumo["cartoes"]
         ],
         "previsao": [{"rotulo": rotulo_mes(p["mes"]), "total": brl(p["total"])} for p in resumo["previsao"]],
+        "blocos": [
+            {"rotulo": rotulo, "total": brl(por_bloco[chave])}
+            for chave, rotulo in (
+                ("essencial", "Essencial"),
+                ("nao_essencial", "Não essencial"),
+                ("sem_bloco", "Sem bloco"),
+            )
+        ],
+        "top_categorias": [{"nome": c["nome"], "total": brl(c["total"])} for c in resumo["top_categorias"]],
         "lancamentos": [
             {
                 "descricao": lc.descricao,

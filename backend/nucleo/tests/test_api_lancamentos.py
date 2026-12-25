@@ -22,6 +22,7 @@ CAMPOS_LANCAMENTO = {
     "mes_fatura",
     "visibilidade",
     "criado_por_id",
+    "categoria_id",
 }
 
 

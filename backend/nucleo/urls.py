@@ -45,6 +45,11 @@ urlpatterns = [
         name="financas-categorias",
     ),
     path(
+        "financas/households/<int:household_id>/categorias/<int:categoria_id>/",
+        views_financas.CategoriaDetalheView.as_view(),
+        name="financas-categoria",
+    ),
+    path(
         "financas/households/<int:household_id>/membros/",
         views_financas.MembrosView.as_view(),
         name="financas-membros",
