@@ -1,7 +1,7 @@
 """Exportar os dados (#66, RF37): tudo o que é do usuário, num JSON sem segredos."""
 
 import json
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -33,6 +33,7 @@ def dados_completos(usuario):
     Revisao.objects.create(usuario=usuario, data=date(2026, 10, 19), intencao_amanha="Fechar o capítulo")
     SugestaoIA.objects.create(usuario=usuario, tarefa=tarefa, tipo="quebra", conteudo={"partes": []})
     ChamadaIA.objects.create(usuario=usuario, tipo="quebra", modelo="falso", custo_usd=Decimal("0.012345"))
+    services.criar_evento(usuario, titulo="Dentista", inicio=inicio, fim=inicio + timedelta(hours=1))
     return tarefa
 
 

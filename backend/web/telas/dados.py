@@ -28,6 +28,7 @@ ROTULOS = {
     "revisoes": ("revisão", "revisões"),
     "sugestoes_ia": ("sugestão da IA", "sugestões da IA"),
     "chamadas_ia": ("chamada à IA", "chamadas à IA"),
+    "eventos_proprios": ("evento criado no Prumo", "eventos criados no Prumo"),
 }
 
 
