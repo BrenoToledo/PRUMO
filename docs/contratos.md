@@ -222,8 +222,8 @@ Duas histórias do épico (RF37, RNF07): exportar tudo em JSON (#66) e excluir a
 
 | Serviço | Devolve | Regras |
 | --- | --- | --- |
-| `exportar_dados(usuario)` | `ExportacaoDados` | Só o que é do usuário, pronto para `json.dumps`: `versao` (1), `gerado_em`, `usuario` (`username`, `email`, `first_name`, `last_name`, `date_joined`), `perfil` e as listas `areas`, `projetos`, `rotinas`, `pessoas`, `capturas`, `tarefas` (cada uma com `vinculos: [{pessoa, relacao}]` e `eventos: [{tipo, em, dados}]`), `blocos`, `revisoes`, `sugestoes_ia` e `chamadas_ia`. Cada item traz os campos do modelo; chave estrangeira sai como id com o nome do campo (`area`, não `area_id`), datas e horas em ISO 8601, valores decimais como texto. Nada de segredo: sem senha nem hash de token |
-| `contagem_dos_dados(usuario)` | `dict[str, int]` | Quantos itens há em cada lista da exportação (as mesmas chaves, de `areas` a `chamadas_ia`) |
+| `exportar_dados(usuario)` | `ExportacaoDados` | Só o que é do usuário, pronto para `json.dumps`: `versao` (1), `gerado_em`, `usuario` (`username`, `email`, `first_name`, `last_name`, `date_joined`), `perfil` e as listas `areas`, `projetos`, `rotinas`, `pessoas`, `capturas`, `tarefas` (cada uma com `vinculos: [{pessoa, relacao}]` e `eventos: [{tipo, em, dados}]`), `blocos`, `revisoes`, `sugestoes_ia`, `chamadas_ia` e `eventos_proprios` (só os eventos criados no Prumo, #163; os de calendário externo ficam de fora). Cada item traz os campos do modelo; chave estrangeira sai como id com o nome do campo (`area`, não `area_id`), datas e horas em ISO 8601, valores decimais como texto. Nada de segredo: sem senha nem hash de token |
+| `contagem_dos_dados(usuario)` | `dict[str, int]` | Quantos itens há em cada lista da exportação (as mesmas chaves, de `areas` a `eventos_proprios`) |
 | `excluir_conta(usuario, senha)` | `None` | `ValueError` se `senha` não for a senha atual (nada é apagado). Senão, numa transação, apaga o usuário e tudo o que é dele: perfil, áreas, projetos, rotinas, pessoas, capturas, tarefas (com vínculos e eventos), blocos, revisões, sugestões e chamadas de IA e tokens da API. Dados de outros usuários não mudam |
 
 Na API, `GET /api/exportar/` devolve `ExportacaoDados` (chaves do topo em `CAMPOS_EXPORTACAO`) com `Content-Disposition: attachment; filename="prumo-dados-AAAA-MM-DD.json"`. Na web, `web:exportar_dados` devolve o mesmo arquivo. Exportar não muda nenhuma tarefa, então não grava `EventoTarefa`.
@@ -310,6 +310,21 @@ O usuário cola o link iCal secreto do Google Agenda ou do Outlook (só leitura;
 | `eventos_do_dia(usuario, dia=None)` | `list[EventoCalendario]` | Os que tocam o dia; os de dia inteiro primeiro, depois por início |
 
 Regras do plano: eventos com horário descontam da capacidade (sobreposições contam uma vez, só o que cai na jornada) e nenhum bloco é posto em cima deles (`planejamento.montar_plano_do_dia(..., ocupados=[(início, fim)])`); eventos de dia inteiro não descontam. `blocos_livres_ate` (folga até o prazo) também desconta. `PlanoDoDia` ganhou `eventos`; `CAMPOS_HOJE` ganhou `eventos` (campos em `CAMPOS_EVENTO`), também no `ver_hoje` do MCP. O link é segredo: a tela mostra só `url_mascarada` e a exportação de dados não o inclui.
+
+## Eventos próprios (#163, P23, Fase 1)
+
+O usuário cria eventos dentro do Prumo, como no Google Agenda. Cada usuário tem um `Calendario` com `proprio=True` (criado sob demanda, nome "Prumo", `url` vazia). Ele fica fora de `calendarios_de`, de `sincronizar_se_preciso` e de `sincronizar_calendario`/`remover_calendario` (que recusam o calendário próprio), e nunca é apagado pela releitura dos calendários externos. Os eventos são `EventoCalendario` com `uid` gerado (`prumo-<hex>`), então valem em `eventos_do_dia`, nos compromissos da capacidade e no `ver_hoje` do MCP sem mudança nesses serviços.
+
+| Serviço | Devolve | Regras |
+| --- | --- | --- |
+| `criar_evento(usuario, *, titulo, inicio, fim, dia_inteiro=False, local='')` | `EventoCalendario` | `titulo` obrigatório (até 200) e `local` opcional (até 200), ambos sem espaços nas pontas. `fim` precisa ser depois de `inicio`; senão `ValueError` e nada é gravado. Dia inteiro: `inicio` e `fim` são meia-noite do primeiro e do último dia (o `fim` é o início do dia seguinte) |
+| `evento_proprio(usuario, pk)` | `EventoCalendario` | Só eventos do calendário próprio do usuário; senão `EventoCalendario.DoesNotExist` (a tela responde 404) |
+| `editar_evento(usuario, evento, *, titulo, inicio, fim, dia_inteiro=False, local='')` | `EventoCalendario` | Troca os campos editáveis (mesmas regras do `criar_evento`). Evento de outro usuário: `EventoCalendario.DoesNotExist`; de calendário externo: `ErroDeNegocio` |
+| `excluir_evento(usuario, evento)` | `None` | Apaga. Mesmas recusas de `editar_evento` |
+
+Eles saem na exportação de dados (`eventos_proprios`) e voltam na importação; um arquivo antigo, sem essa lista, continua valendo. O banco aceita um só calendário próprio por usuário, e as telas de calendários respondem 404 para ele.
+
+Eventos próprios com horário descontam da capacidade e recebem bloco por cima como os lidos; os de dia inteiro não descontam. `ErroDeNegocio` está em `nucleo/services.py`.
 
 ## Rotinas (P14, Fase 1)
 

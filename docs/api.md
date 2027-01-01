@@ -99,7 +99,7 @@ Valores em centavos inteiros. O contrato completo das finanças está em `financ
 
 | Método e rota | O que faz | Tela |
 | --- | --- | --- |
-| `GET /exportar/` | Tudo o que é do usuário em JSON (perfil, áreas, projetos, rotinas, pessoas, capturas, tarefas com vínculos e eventos, blocos, revisões, sugestões e chamadas de IA), como anexo `prumo-dados-AAAA-MM-DD.json`. Sem senha nem hash de token | M33 |
+| `GET /exportar/` | Tudo o que é do usuário em JSON (perfil, áreas, projetos, rotinas, pessoas, capturas, tarefas com vínculos e eventos, blocos, revisões, sugestões e chamadas de IA, e eventos criados no Prumo), como anexo `prumo-dados-AAAA-MM-DD.json`. Sem senha nem hash de token | M33 |
 | `POST /importar/` | Recria no usuário autenticado o que está num `prumo-dados-AAAA-MM-DD.json` (versão 1), com o JSON como corpo. Tudo ou nada: `201` com `{"importados": {chave: quantidade}}`; arquivo inválido, versão diferente ou usuário que já tem dados: `400` com `{"erro": "…"}` e nada é gravado. Áreas de mesmo nome são reaproveitadas | M33 |
 | `DELETE /conta/` | Exclui a conta e todos os dados do usuário. Corpo `{"senha": "…"}` com a senha atual: `204`; sem senha ou senha errada, `400` e nada é apagado | M33 |
 

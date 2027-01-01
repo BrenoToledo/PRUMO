@@ -41,7 +41,7 @@ def calendarios(request):
 
 
 def _calendario_do_usuario(request, pk) -> Calendario:
-    return get_object_or_404(Calendario, pk=pk, usuario=request.user)
+    return get_object_or_404(Calendario, pk=pk, usuario=request.user, proprio=False)
 
 
 @require_POST
