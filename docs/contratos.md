@@ -326,6 +326,12 @@ Eles saem na exportação de dados (`eventos_proprios`) e voltam na importação
 
 Eventos próprios com horário descontam da capacidade e recebem bloco por cima como os lidos; os de dia inteiro não descontam. `ErroDeNegocio` está em `nucleo/services.py`.
 
+### Eventos na grade (#164, P23, Fase 2)
+
+Só exibição, sem rota nova nem mudança no banco. `agenda_do_periodo` passa a devolver `eventos` em cada dia (`DiaDaSemana.eventos`): os `EventoCalendario` do usuário (criados no Prumo e lidos) que tocam o dia, os de dia inteiro primeiro, depois por início, como em `eventos_do_dia`. `capacidade` e `planejados` não mudam.
+
+Na tela `web:semana` (visões Semana, Dias úteis e Dia), o evento com horário entra na coluna do dia, na altura e com a duração dele (cortado no começo e no fim do dia), e divide a largura com o que se sobrepõe. O de dia inteiro, e o dia do meio de um evento de vários dias, fica no topo da coluna, junto das entregas. Eventos não são arrastáveis e o filtro por área não os esconde (não têm área). A visão Mês e a tela de proposta da semana não mudam.
+
 ## Rotinas (P14, Fase 1)
 
 A recorrência é uma RRULE do iCalendar (`FREQ=WEEKLY;BYDAY=MO,WE,FR`), contada a partir de `Rotina.inicio` (o dia em que foi criada). As regras puras ficam em `nucleo/rotinas.py`: `montar_rrule`/`ler_rrule` (o formulário M21 oferece diária, semanal, dias específicos, a cada N dias e "personalizada"), `validar_rrule`, `descrever` ("seg, qua, sex · 06:30") e `datas`.

@@ -53,6 +53,7 @@ class DiaDaSemana(TypedDict):
     blocos: list[Bloco]  # em ordem de início
     rotinas: list[RotinaNaSemana]  # pelo horário preferido (as sem horário no fim)
     entregas: list[Tarefa]  # tarefas abertas com prazo nesse dia, sem as de rotina; não entram na capacidade (TC-09)
+    eventos: list[EventoCalendario]  # os que tocam o dia; os de dia inteiro primeiro (#164)
 
 
 class SemanaPlanejada(TypedDict):
