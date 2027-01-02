@@ -2,6 +2,7 @@
 
 import re
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -146,3 +147,16 @@ def test_evento_de_outra_pessoa_nao_aparece(logado, usuario, outra, perfil):
 
     assert "Da outra pessoa" not in html
     assert "Férias dela" not in html
+
+
+def test_arrastar_um_bloco_usa_a_rota_de_mover_e_nao_a_de_feito(logado, usuario, perfil):
+    """O card tem dois formulários (feito e mover): o arrastar precisa saber qual é o de mover."""
+    bloco = services.agendar_bloco(nova_tarefa(usuario, "Relatório"), em(SEG, 10))
+
+    html = tela(logado).content.decode()
+    li = next(li for li in re.findall(r"<li [^>]*>", html) if f'data-bloco="{bloco.pk}"' in li)
+
+    assert f'data-url-mover="{reverse("web:mover_bloco_na_semana", args=[bloco.pk])}"' in li
+    script = (Path(__file__).parents[1] / "static/web/telas/semana.js").read_text(encoding="utf-8")
+    assert "arrastada.dataset.urlMover" in script
+    assert 'querySelector("form")' not in script

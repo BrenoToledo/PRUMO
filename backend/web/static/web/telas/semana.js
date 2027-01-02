@@ -132,8 +132,8 @@
         enviar(raiz.dataset.trocarBlocos, { a: arrastada.dataset.bloco, b: alvo.dataset.bloco });
         return;
       }
-      const url = arrastada.querySelector("form")?.getAttribute("action");
-      if (url) enviar(url, { dia: alvo.dataset.dia, hora: horaNaGrade(alvo, e) });
+      // o card também tem o formulário de "feito": a rota de mover vem no próprio item
+      enviar(arrastada.dataset.urlMover, { dia: alvo.dataset.dia, hora: horaNaGrade(alvo, e) });
       return;
     }
     const de = arrastada.dataset.de;
