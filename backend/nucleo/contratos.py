@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, TypedDict
 if TYPE_CHECKING:
     from datetime import datetime, time
 
-    from .models import Bloco, Pessoa, Projeto, Revisao, Rotina, SugestaoIA, Tarefa, TarefaPessoa
+    from .models import Bloco, EventoCalendario, Pessoa, Projeto, Revisao, Rotina, SugestaoIA, Tarefa, TarefaPessoa
     from .padroes import AderenciaPeriodo, Calibracao, UltimaHora
     from .pessoas import Pontualidade
     from .revisao_semanal import Pergunta
@@ -53,6 +53,7 @@ class DiaDaSemana(TypedDict):
     blocos: list[Bloco]  # em ordem de início
     rotinas: list[RotinaNaSemana]  # pelo horário preferido (as sem horário no fim)
     entregas: list[Tarefa]  # tarefas abertas com prazo nesse dia, sem as de rotina; não entram na capacidade (TC-09)
+    eventos: list[EventoCalendario]  # os que tocam o dia; os de dia inteiro primeiro (#164)
 
 
 class SemanaPlanejada(TypedDict):

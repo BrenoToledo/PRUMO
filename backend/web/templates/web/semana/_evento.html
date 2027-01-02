@@ -1,0 +1,3 @@
+{# Conteúdo de um evento na grade (não arrasta, #164); o item de lista fica em _semana.html, com as classes do card de bloco. #}
+<span class="tarefa-semana__titulo"><span class="visualmente-oculto">Evento: </span>{{ item.evento.titulo }}</span><span class="tarefa-semana__hora">{{ item.de|time:"H:i" }}{% if item.ate != item.de %}–{{ item.ate|time:"H:i" }}{% endif %}</span>
+{% if item.evento.local %}<span class="tarefa-semana__blocos">{{ item.evento.local }}</span>{% endif %}

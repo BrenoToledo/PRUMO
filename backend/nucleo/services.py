@@ -1641,10 +1641,25 @@ def remover_calendario(calendario: Calendario) -> None:
 
 
 def eventos_do_dia(usuario, dia: date | None = None) -> list[EventoCalendario]:
-    ini, fim = _limites_do_dia(dia or hoje())
+    dia = dia or hoje()
+    return _eventos_por_dia(usuario, dia, dia)[dia]
+
+
+def _eventos_por_dia(usuario, desde: date, ate: date) -> dict[date, list[EventoCalendario]]:
+    """Os eventos que tocam cada dia de `desde` a `ate`, numa consulta só; os de dia inteiro primeiro."""
+    ini, _ = _limites_do_dia(desde)
+    _, fim = _limites_do_dia(ate)
     # inclui o evento sem duração que começa à meia-noite (fim == início)
-    no_dia = Q(inicio__lt=fim) & (Q(fim__gt=ini) | Q(inicio__gte=ini))
-    return list(EventoCalendario.objects.filter(no_dia, calendario__usuario=usuario).select_related("calendario"))
+    no_periodo = Q(inicio__lt=fim) & (Q(fim__gt=ini) | Q(inicio__gte=ini))
+    por_dia: dict[date, list[EventoCalendario]] = defaultdict(list)
+    for e in EventoCalendario.objects.filter(no_periodo, calendario__usuario=usuario).select_related("calendario"):
+        dia = max(timezone.localtime(e.inicio).date(), desde)
+        # quem acaba à meia-noite em ponto não toca o dia que começa ali
+        ultimo = min(timezone.localtime(max(e.inicio, e.fim - timedelta(microseconds=1))).date(), ate)
+        while dia <= ultimo:
+            por_dia[dia].append(e)
+            dia += timedelta(days=1)
+    return por_dia
 
 
 # --------------------------------------------------------------------------- eventos próprios (P23, #163)
@@ -2068,7 +2083,8 @@ def semana_planejada(usuario, dia: date | None = None) -> SemanaPlanejada:
 
 
 def agenda_do_periodo(usuario, desde: date, ate: date) -> list[DiaDaSemana]:
-    """Blocos, capacidade, rotinas e entregas de cada dia de `desde` a `ate` (semana, dias úteis ou mês; #99, #100)."""
+    """Blocos, capacidade, rotinas, entregas e eventos de cada dia de `desde` a `ate` (semana, dias úteis ou mês;
+    #99, #100, #164)."""
     ini, _ = _limites_do_dia(desde)
     _, fim = _limites_do_dia(ate)
     blocos = Bloco.objects.filter(usuario=usuario, inicio_planejado__gte=ini, inicio_planejado__lt=fim).exclude(
@@ -2080,6 +2096,7 @@ def agenda_do_periodo(usuario, desde: date, ate: date) -> list[DiaDaSemana]:
     compromissos = _compromissos(usuario, desde, ate)
     rotinas = _rotinas_da_semana(usuario, desde, ate)
     entregas = _entregas_do_periodo(usuario, desde, ate)
+    eventos = _eventos_por_dia(usuario, desde, ate)
     dias = [desde + timedelta(days=n) for n in range((ate - desde).days + 1)]
     return [
         {
@@ -2089,6 +2106,7 @@ def agenda_do_periodo(usuario, desde: date, ate: date) -> list[DiaDaSemana]:
             "blocos": por_dia[d],
             "rotinas": rotinas[d],
             "entregas": entregas[d],
+            "eventos": eventos[d],
         }
         for d in dias
     ]

@@ -67,6 +67,14 @@
 .tarefa-semana--feita .tarefa-semana__titulo { text-decoration: line-through; color: var(--texto-secundario); }
 .tarefa-semana__icone { flex: none; width: 14px; height: 14px; vertical-align: -2px; color: var(--cor-area); }
 
+/* Eventos (#164): preenchimento cheio, para não confundir com o bloco de foco (claro, com a cor da área) */
+.tarefa-semana--evento { --cor-area: var(--primaria); background: var(--primaria); color: var(--superficie); }
+.tarefa-semana--evento .tarefa-semana__hora, .tarefa-semana--evento .tarefa-semana__blocos { color: inherit; }
+/* Topo do dia: eventos de dia inteiro e entregas, fora da grade de horários */
+.dia__inteiro { display: flex; flex-direction: column; gap: var(--e2); margin-bottom: var(--e2); }
+.dia__inteiro--vazio { display: none; }
+.dia__inteiro .dia__tarefas { margin: 0; }
+
 .nao-couberam { background: color-mix(in srgb, var(--aviso) 10%, var(--superficie)); border-color: color-mix(in srgb, var(--aviso) 40%, var(--borda)); }
 .nao-couberam__titulo { margin: 0 0 var(--e2); font-size: var(--subtitulo-tam); line-height: var(--subtitulo-alt); font-weight: var(--subtitulo-peso); }
 
@@ -127,7 +135,8 @@
   /* Grade: 1 minuto = --px-min; o topo do dia tem altura fixa para as horas da esquerda alinharem */
   .grade { --px-min: 1px; --topo-dia: 28px; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--e2); }
   .grade__horas {
-    display: block; position: relative; list-style: none; margin: calc(var(--e3) + 1px + var(--topo-dia) + var(--e2)) 0 0; padding: 0;
+    display: block; position: relative; list-style: none; padding: 0;
+    margin: calc(var(--e3) + 1px + var(--topo-dia) + var(--e2) + var(--topo-inteiro, 0px)) 0 0;
     height: calc(var(--grade-min) * var(--px-min));
   }
   .grade__horas li {
@@ -136,6 +145,14 @@
   }
   .grade .dia__topo { height: var(--topo-dia); margin-bottom: var(--e2); align-items: center; }
   .grade .semana__dias .dia { min-height: 0; }
+  /* Mesma altura em todos os dias, senão as grades descem e desalinham das horas: uma linha de 22px por item */
+  .grade--com-topo { --topo-inteiro: calc(var(--linhas-topo) * 24px + 4px); }
+  .grade .dia__inteiro { display: flex; gap: 2px; height: var(--topo-inteiro); margin: 0; overflow: hidden; }
+  .grade .dia__inteiro .dia__tarefas { gap: 2px; flex: none; }
+  .grade .dia__inteiro .tarefa-semana {
+    display: block; flex: none; height: 22px; padding: 0 var(--e2); overflow: hidden; white-space: nowrap;
+    text-overflow: ellipsis; font-size: 12px; line-height: 22px;
+  }
   .semana__dias .dia__agenda {
     position: relative; display: block; height: calc(var(--grade-min) * var(--px-min));
     background: repeating-linear-gradient(to bottom, var(--borda) 0 1px, transparent 1px calc(60 * var(--px-min)));
@@ -152,6 +169,11 @@
     color: var(--texto); font-weight: var(--subtitulo-peso);
   }
   .dia__agenda > .tarefa-semana--rotina { z-index: 1; }
+  .dia__agenda > .tarefa-semana--evento .tarefa-semana__titulo { color: inherit; }
+  /* coluna estreita (dois no mesmo horário): hora e local numa linha cada, sem cortar o número ao meio */
+  .dia__agenda > .tarefa-semana--evento .tarefa-semana__hora, .dia__agenda > .tarefa-semana--evento .tarefa-semana__blocos {
+    flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
   .dia__agenda > .tarefa-semana--rotina .tarefa-semana__blocos { display: none; }
   /* Até 30 min: uma linha só, "Título, 08:00", cortada no fim */
   .semana__dias .dia__agenda > .tarefa-semana--curta { display: block; white-space: nowrap; text-overflow: ellipsis; }
