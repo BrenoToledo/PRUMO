@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, TypedDict
 if TYPE_CHECKING:
     from datetime import datetime, time
 
-    from .models import Bloco, Pessoa, Projeto, Revisao, Rotina, SugestaoIA, Tarefa, TarefaPessoa
+    from .models import Bloco, EventoCalendario, Pessoa, Projeto, Revisao, Rotina, SugestaoIA, Tarefa, TarefaPessoa
     from .padroes import AderenciaPeriodo, Calibracao, UltimaHora
     from .pessoas import Pontualidade
     from .revisao_semanal import Pergunta

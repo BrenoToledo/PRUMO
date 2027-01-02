@@ -44,7 +44,7 @@
     const raiz = semana();
     const dia = e.target.closest?.(".semana__dias--planejada .dia");
     if (!raiz || !dia || !raiz.dataset.novo) return;
-    if (e.target.closest(".tarefa-semana, button, a, form, input, select, dialog")) return;
+    if (e.target.closest(".tarefa-semana, .dia__inteiro, button, a, form, input, select, dialog")) return;
     const quando = horaNoClique(dia, e);
     if (!quando || !globalThis.htmx) return;
     const url = raiz.dataset.novo + "?dia=" + dia.dataset.dia + "&hora=" + quando + "&data=" + raiz.dataset.data + "&visao=" + raiz.dataset.visao;

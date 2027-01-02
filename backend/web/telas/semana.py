@@ -2,7 +2,7 @@
 
 Rotas do contrato:
 - GET `semana/` → `web:semana` (`?data=AAAA-MM-DD`, #99; `?visao=uteis|semana|mes`, #100, guardada na sessão):
-  os blocos e as rotinas dos dias da visão (`services.agenda_do_periodo`); na semana da proposta pendente
+  os blocos, as rotinas e os eventos dos dias da visão (`services.agenda_do_periodo`); na semana da proposta pendente
   (`services.proposta_da_semana`), a proposta (no mês, só o aviso).
   Com HTMX devolve o parcial `#semana` (anterior, Hoje e próxima trocam só ele).
 - POST `semana/propor/` → `web:propor_semana`, chama `services.propor_semana` ("Gerar de novo" também).
@@ -20,7 +20,7 @@ Rotas do contrato:
   As ações levam `data` e `visao` para voltar ao mesmo lugar.
 """
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -36,6 +36,7 @@ from nucleo.models import Area, Bloco, Esforco, Tarefa
 from web.htmx import eh_htmx
 
 ROTA = "web:semana"
+DURACAO_MINIMA_DO_EVENTO = 24  # minutos; abaixo disso o card na grade não dá para ler
 DIAS_CURTOS = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 DIAS_LONGOS = ("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
 MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
@@ -68,6 +69,24 @@ def _agenda(dia: dict) -> list[dict]:
     ]
     itens += [{"hora": r["horario"], "rotina": r} for r in dia["rotinas"]]
     return sorted(itens, key=lambda i: (i["hora"] is None, i["hora"] or time()))
+
+
+def _eventos_do_dia_na_tela(dia: date, eventos: list) -> tuple[list[dict], list]:
+    """Os eventos do dia em (itens com horário da grade, eventos do topo). Quem começa antes ou acaba depois é
+    cortado nas bordas do dia; o de dia inteiro, e o que cobre o dia todo, vai para o topo (#164)."""
+    comeco = timezone.make_aware(datetime.combine(dia, time()))
+    termino = comeco + timedelta(days=1)
+    com_horario, dia_inteiro = [], []
+    for e in eventos:
+        if e.dia_inteiro or (e.inicio <= comeco and e.fim >= termino):
+            dia_inteiro.append(e)
+            continue
+        de, ate = timezone.localtime(max(e.inicio, comeco)), timezone.localtime(min(e.fim, termino))
+        minutos = int((ate - de).total_seconds() // 60)
+        com_horario.append(
+            {"hora": de.time(), "evento": e, "de": de, "ate": ate, "dur": max(DURACAO_MINIMA_DO_EVENTO, minutos)}
+        )
+    return com_horario, dia_inteiro
 
 
 def _proposta(usuario, sugestao, rotinas: dict[str, list]) -> dict:
@@ -160,6 +179,8 @@ def _endereco(visao: str, referencia: date | None = None) -> str:
 
 def _dia(d: dict, referencia: date) -> dict:
     agenda = _agenda(d)
+    eventos, dia_inteiro = _eventos_do_dia_na_tela(d["dia"], d["eventos"])
+    com_horario = [i for i in agenda if i["hora"] is not None] + eventos
     return d | {
         "nome": DIAS_CURTOS[d["dia"].weekday()],
         "iso": d["dia"].isoformat(),
@@ -168,7 +189,8 @@ def _dia(d: dict, referencia: date) -> dict:
         "acima": d["planejados"] > d["capacidade"],
         "fim_de_semana": d["dia"].weekday() >= 5,
         "agenda": agenda,
-        "com_horario": [i for i in agenda if i["hora"] is not None],
+        "com_horario": sorted(com_horario, key=lambda i: i["hora"]),
+        "dia_inteiro": dia_inteiro,
         "sem_horario": [i["rotina"] for i in agenda if i["hora"] is None],
         "resumo": agenda[:ITENS_NO_MES],
         "mais": max(0, len(agenda) - ITENS_NO_MES),
@@ -183,19 +205,25 @@ def _minutos(hora: time) -> int:
     return hora.hour * 60 + hora.minute
 
 
+def _classes_do_card(duracao: int, passou: bool) -> str:
+    """Os modificadores que bloco, rotina e evento têm em comum na grade: altura (#108) e já passou (#109)."""
+    tamanho = " tarefa-semana--curta" if duracao <= 30 else " tarefa-semana--media" if duracao < 60 else ""
+    return tamanho + (" tarefa-semana--passou" if passou else "")
+
+
 def _grade(usuario, planejada: list[dict]) -> dict:
     """A grade de horários das visões de semana (#101): da hora cheia antes do início da jornada (ou do primeiro
     item) até a hora cheia depois do fim (ou do último). Cada item com horário ganha `ini` e `dur`, em minutos,
-    `coluna` e `colunas` (#110) e `passou` (#109); `agora` é a linha da hora atual, se hoje estiver na grade."""
+    `coluna` e `colunas` (#110), `passou` (#109) e `classes` (altura e já passou); `agora` é a linha da hora
+    atual, se hoje estiver na grade, e `linhas_topo` é quantos itens o dia mais cheio tem acima da grade (#164)."""
     jornada = services.jornada_de(services.perfil_de(usuario))
     inicios, fins = [_minutos(jornada.inicio)], [_minutos(jornada.fim) or 24 * 60]
     for d in planejada:
         for item in d["com_horario"]:
-            item["dur"] = (
-                int((item["bloco"].fim_planejado - item["bloco"].inicio_planejado).total_seconds() // 60)
-                if "bloco" in item
-                else item["rotina"]["rotina"].duracao_min
-            )
+            if "bloco" in item:
+                item["dur"] = int((item["bloco"].fim_planejado - item["bloco"].inicio_planejado).total_seconds() // 60)
+            elif "rotina" in item:
+                item["dur"] = item["rotina"]["rotina"].duracao_min
             inicios.append(_minutos(item["hora"]))
             fins.append(min(24 * 60, _minutos(item["hora"]) + item["dur"]))
     ini, fim = min(inicios) // 60 * 60, min(24 * 60, -(-max(fins) // 60) * 60)
@@ -207,10 +235,12 @@ def _grade(usuario, planejada: list[dict]) -> dict:
             item["ini"] = _minutos(item["hora"]) - ini
             item["coluna"], item["colunas"] = coluna, total
             item["passou"] = d["passado"] or (d["hoje"] and _minutos(item["hora"]) + item["dur"] <= agora)
+            item["classes"] = _classes_do_card(item["dur"], item["passou"])
     hoje_na_grade = any(d["hoje"] for d in planejada) and ini <= agora <= fim
     return {
         "ini": f"{ini // 60:02d}:00",
         "minutos": fim - ini,
+        "linhas_topo": max(len(d["dia_inteiro"]) + len(d["entregas"]) for d in planejada),
         "agora": agora - ini if hoje_na_grade else None,
         "horas": [{"rotulo": f"{h // 60:02d}:00", "ini": h - ini} for h in range(ini, fim, 60)],
     }
